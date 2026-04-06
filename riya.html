@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DrishtiNav - Blind Navigation</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+body { margin:0; font-family:Arial; background:#0b0f18; color:white; }
+#map { height: 60vh; }
+#topbar { padding:10px; background:#111; display:flex; justify-content:space-between; }
+#mic-btn { padding:15px; border-radius:50%; border:2px solid cyan; background:none; color:white; cursor:pointer; }
+#alert { background:red; padding:8px; display:none; text-align:center; }
+#log { height:150px; overflow:auto; padding:10px; font-size:12px; }
+</style>
+</head>
+
+<body>
+
+<div id="topbar">
+  <div>DrishtiNav</div>
+  <button id="mic-btn" onclick="toggleListening()">🎤</button>
+</div>
+
+<div id="alert"></div>
+<div id="map"></div>
+<div id="log"></div>
+
+<video id="video" autoplay playsinline style="display:none;"></video>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+// ===== STATE =====
+let recognition;
+let listening = false;
+
+const STATE = {
+  userLocation: [18.5204, 73.8567],
+  navigating: false
+};
+
+// ===== MAP =====
+const map = L.map('map').setView(STATE.userLocation, 14);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png')
+.addTo(map);
+
+const userMarker = L.marker(STATE.userLocation).addTo(map);
+
+// ===== LOG =====
+function log(msg) {
+  const el = document.getElementById("log");
+  el.innerHTML = `<div>${new Date().toLocaleTimeString()} - ${msg}</div>` + el.innerHTML;
+}
+
+// ===== SPEAK =====
+function speak(text) {
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-IN";
+  speechSynthesis.speak(u);
+  log("🔊 " + text);
+}
+
+// ===== ALERT =====
+function showAlert(msg) {
+  const el = document.getElementById("alert");
+  el.innerText = msg;
+  el.style.display = "block";
+  setTimeout(()=> el.style.display="none", 3000);
+}
+
+// ===== CAMERA =====
+async function startCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    document.getElementById("video").srcObject = stream;
+    log("Camera started");
+  } catch(e) {
+    log("Camera error");
+  }
+}
+
+// ===== FAKE OBSTACLE DETECTION =====
+function scanObstacle() {
+  const items = ["person", "bike", "car", "pole"];
+  const detected = items[Math.floor(Math.random()*items.length)];
+
+  speak("Obstacle ahead: " + detected);
+  showAlert("⚠️ " + detected.toUpperCase());
+}
+
+// Auto scan every 5 sec
+setInterval(scanObstacle, 5000);
+
+// ===== SPEECH =====
+function initSpeech() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (!SpeechRec) {
+    alert("Use Chrome + Live Server");
+    return;
+  }
+
+  recognition = new SpeechRec();
+  recognition.lang = "en-IN";
+
+  recognition.onresult = (e) => {
+    const text = e.results[0][0].transcript.toLowerCase();
+    log("You: " + text);
+    processCommand(text);
+  };
+}
+
+// ===== VOICE BUTTON =====
+function toggleListening() {
+  if (!recognition) return;
+
+  if (listening) {
+    recognition.stop();
+    listening = false;
+  } else {
+    recognition.start();
+    listening = true;
+  }
+}
+
+// ===== PUNE LOCATIONS =====
+const places = {
+  "shivajinagar": [18.5308, 73.8474],
+  "fc road": [18.5162, 73.8385],
+  "koregaon park": [18.5362, 73.8937],
+  "airport": [18.5793, 73.9089]
+};
+
+// ===== NAVIGATION =====
+function navigate(place) {
+  if (!places[place]) {
+    speak("Place not found");
+    return;
+  }
+
+  const coords = places[place];
+
+  L.marker(coords).addTo(map);
+  map.setView(coords, 15);
+
+  speak("Navigating to " + place);
+  STATE.navigating = true;
+}
+
+// ===== COMMANDS =====
+function processCommand(cmd) {
+
+  if (cmd.includes("navigate to")) {
+    const place = cmd.replace("navigate to","").trim();
+    navigate(place);
+  }
+
+  else if (cmd.includes("scan")) {
+    scanObstacle();
+  }
+
+  else if (cmd.includes("where am i")) {
+    speak("You are in Pune");
+  }
+
+  else {
+    speak("Command not understood");
+  }
+}
+
+// ===== LOCATION =====
+navigator.geolocation.watchPosition(pos => {
+  const lat = pos.coords.latitude;
+  const lng = pos.coords.longitude;
+
+  STATE.userLocation = [lat, lng];
+  userMarker.setLatLng([lat, lng]);
+});
+
+// ===== INIT =====
+window.onload = () => {
+  initSpeech();
+  startCamera();
+  speak("Drishti navigation ready");
+};
+
+</script>
+
+</body>
+</html>
